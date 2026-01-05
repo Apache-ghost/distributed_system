@@ -1,0 +1,245 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - GUI Storage</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .auth-container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+            max-width: 400px;
+            width: 100%;
+        }
+        .auth-header {
+            background: linear-gradient(135deg, #2c3e50, #34495e);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        .auth-header h1 { font-size: 2em; margin-bottom: 10px; }
+        .auth-header p { opacity: 0.9; }
+        .auth-form { padding: 40px; }
+        .form-group { margin-bottom: 25px; }
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #34495e;
+        }
+        .form-group input {
+            width: 100%;
+            padding: 15px;
+            border: 2px solid #e1e8ed;
+            border-radius: 10px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+        .form-group input:focus {
+            outline: none;
+            border-color: #3498db;
+            box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.1);
+        }
+        .btn-primary {
+            width: 100%;
+            background: linear-gradient(135deg, #3498db, #2980b9);
+            color: white;
+            border: none;
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .btn-primary:hover { transform: translateY(-2px); }
+        .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+        .auth-links { text-align: center; margin-top: 20px; }
+        .auth-links a { color: #3498db; text-decoration: none; font-weight: 500; }
+        .auth-links a:hover { text-decoration: underline; }
+        .error-message {
+            background: #e74c3c;
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        .success-message {
+            background: #27ae60;
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div class="auth-container">
+        <div class="auth-header">
+            <h1>🖥️ GUI Storage</h1>
+            <p>Sign in to your account</p>
+        </div>
+        <div class="auth-form">
+            <div id="message-container"></div>
+            <form id="loginForm">
+                <div id="step1" class="login-step">
+                    <div class="form-group">
+                        <label for="email">Email Address</label>
+                        <input type="email" id="email" name="email" required autocomplete="email">
+                    </div>
+                    <div class="form-group">
+                        <label for="password">Password</label>
+                        <input type="password" id="password" name="password" required autocomplete="current-password">
+                    </div>
+                    <button type="submit" class="btn-primary" id="login-btn">Sign In</button>
+                </div>
+                <div id="step2" class="login-step" style="display: none;">
+                    <div class="form-group">
+                        <label for="otp">Verification Code</label>
+                        <input type="text" id="otp" name="otp" placeholder="Enter 6-digit code" maxlength="6" pattern="[0-9]{6}">
+                        <p style="color: #5f6368; font-size: 14px; margin-top: 8px;">Check your email for the verification code</p>
+                    </div>
+                    <button type="button" class="btn-primary" id="verify-btn" onclick="verifyOTP()">Verify & Sign In</button>
+                    <button type="button" class="btn-primary" onclick="backToStep1()" style="background: #5f6368; margin-top: 10px;">Back</button>
+                </div>
+            </form>
+            <div class="auth-links">
+                <p>Don't have an account? <a href="/register">Create one</a></p>
+            </div>
+        </div>
+    </div>
+    <script>
+        const API_BASE = 'http://localhost:8080/api';
+        let loginEmail = '';
+        let loginPassword = '';
+        
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const messageContainer = document.getElementById('message-container');
+            const loginBtn = document.getElementById('login-btn');
+            loginBtn.disabled = true;
+            loginBtn.textContent = 'Sending verification code...';
+            messageContainer.innerHTML = '';
+            
+            loginEmail = formData.get('email');
+            loginPassword = formData.get('password');
+            
+            try {
+                const requestData = {
+                    email: loginEmail,
+                    password: loginPassword,
+                    skip_otp: false  // Enable OTP verification
+                };
+                const response = await fetch(`${API_BASE}/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(requestData),
+                    credentials: 'include'
+                });
+                const result = await response.json();
+                
+                if (result.require_otp) {
+                    // Show OTP input step
+                    document.getElementById('step1').style.display = 'none';
+                    document.getElementById('step2').style.display = 'block';
+                    messageContainer.innerHTML = '<div class="success-message">✅ Verification code sent to your email!</div>';
+                } else if (result.success) {
+                    // Direct login without OTP (fallback)
+                    if (result.session_token) {
+                        localStorage.setItem('session_token', result.session_token);
+                    }
+                    messageContainer.innerHTML = '<div class="success-message">✅ Login successful! Redirecting...</div>';
+                    await new Promise(resolve => setTimeout(resolve, 100));
+                    window.location.href = '/dashboard';
+                } else {
+                    messageContainer.innerHTML = `<div class="error-message">❌ ${result.message || 'Login failed. Please check your credentials.'}</div>`;
+                    loginBtn.disabled = false;
+                    loginBtn.textContent = 'Sign In';
+                }
+            } catch (error) {
+                messageContainer.innerHTML = '<div class="error-message">❌ Network error. Please try again.</div>';
+                loginBtn.disabled = false;
+                loginBtn.textContent = 'Sign In';
+            }
+        });
+        
+        async function verifyOTP() {
+            const otpCode = document.getElementById('otp').value;
+            const messageContainer = document.getElementById('message-container');
+            const verifyBtn = document.getElementById('verify-btn');
+            
+            if (!otpCode || otpCode.length !== 6) {
+                messageContainer.innerHTML = '<div class="error-message">❌ Please enter a valid 6-digit code</div>';
+                return;
+            }
+            
+            verifyBtn.disabled = true;
+            verifyBtn.textContent = 'Verifying...';
+            messageContainer.innerHTML = '';
+            
+            try {
+                const response = await fetch(`${API_BASE}/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        email: loginEmail,
+                        password: loginPassword,
+                        skip_otp: false,
+                        otp_code: otpCode
+                    }),
+                    credentials: 'include'
+                });
+                const result = await response.json();
+                
+                if (result.success) {
+                    if (result.session_token) {
+                        localStorage.setItem('session_token', result.session_token);
+                    }
+                    messageContainer.innerHTML = '<div class="success-message">✅ Verification successful! Redirecting...</div>';
+                    await new Promise(resolve => setTimeout(resolve, 100));
+                    window.location.href = '/dashboard';
+                } else {
+                    messageContainer.innerHTML = `<div class="error-message">❌ ${result.message || 'Invalid verification code'}</div>`;
+                    verifyBtn.disabled = false;
+                    verifyBtn.textContent = 'Verify & Sign In';
+                }
+            } catch (error) {
+                messageContainer.innerHTML = '<div class="error-message">❌ Network error. Please try again.</div>';
+                verifyBtn.disabled = false;
+                verifyBtn.textContent = 'Verify & Sign In';
+            }
+        }
+        
+        function backToStep1() {
+            document.getElementById('step1').style.display = 'block';
+            document.getElementById('step2').style.display = 'none';
+            document.getElementById('otp').value = '';
+            document.getElementById('login-btn').disabled = false;
+            document.getElementById('login-btn').textContent = 'Sign In';
+            document.getElementById('message-container').innerHTML = '';
+        }
+        
+        window.addEventListener('load', async () => {
+            try {
+                const response = await fetch(`${API_BASE}/profile`, { credentials: 'include' });
+                if (response.ok) { window.location.href = '/dashboard'; }
+            } catch (error) { console.log('Not logged in'); }
+        });
+    </script>
+</body>
+</html>
